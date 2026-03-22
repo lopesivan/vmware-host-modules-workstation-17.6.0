@@ -1177,7 +1177,7 @@ HostIF_LookupUserMPN(VMDriver *vm, // IN: VMDriver
    void *uvAddr = VA64ToPtr(uAddr);
    int retval = PAGE_LOCK_SUCCESS;
 
-   *mpn = PgtblVa2MPN((VA)uvAddr);
+   *mpn = UserVa2MPN((VA)uvAddr);
 
    /*
     * On failure, check whether the page is locked.
@@ -1205,7 +1205,7 @@ HostIF_LookupUserMPN(VMDriver *vm, // IN: VMDriver
             volatile int c;
 
             get_user(c, (char *)uvAddr);
-            *mpn = PgtblVa2MPN((VA)uvAddr);
+            *mpn = UserVa2MPN((VA)uvAddr);
             if (*mpn == entryPtr->mpn) {
 #ifdef VMX86_DEBUG
                printk(KERN_DEBUG "Page %p disappeared from %s(%u)... "
@@ -1410,11 +1410,11 @@ HostIF_UnlockPageByMPN(VMDriver *vm, // IN: VMDriver
 
       /*
        * Verify for debugging that VA and MPN make sense.
-       * PgtblVa2MPN() can fail under high memory pressure.
+       * UserVa2MPN() can fail under high memory pressure.
        */
 
       if (va != NULL) {
-         MPN lookupMpn = PgtblVa2MPN((VA)va);
+         MPN lookupMpn = UserVa2MPN((VA)va);
 
          if (lookupMpn != INVALID_MPN && mpn != lookupMpn) {
             Warning("Page lookup fail %#"FMT64"x %016" FMT64 "x %p\n",
@@ -1996,7 +1996,11 @@ HostIF_InitUptime(void)
 void
 HostIF_CleanupUptime(void)
 {
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 15, 0)
    del_timer_sync(&uptimeState.timer);
+#else
+   timer_delete_sync(&uptimeState.timer);
+#endif
 }
 
 
@@ -3411,7 +3415,11 @@ HostIF_SafeRDMSR(unsigned int msr,   // IN
    int err;
    u64 v;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 16, 0)
+   err = rdmsrq_safe(msr, &v);
+#else
    err = rdmsrl_safe(msr, &v);
+#endif
    *val = (err == 0) ? v : 0;  // Linux corrupts 'v' on error
 
    return err;
